@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Discoteca 3D — Recreación Arquitectónica (Av. A.B. Leguía)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- OrbitControls -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- Fuente Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background-color: #070913;
+        }
+        #canvas-wrap {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            outline: none;
+        }
+        .glass-panel {
+            background: rgba(11, 15, 28, 0.84);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(139, 92, 246, 0.25);
+            box-shadow: 0 20px 45px -12px rgba(0, 0, 0, 0.8);
+        }
+        ::-webkit-scrollbar {
+            width: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(168, 85, 247, 0.45);
+            border-radius: 999px;
+        }
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: rgba(30, 41, 59, 0.9);
+            height: 6px;
+            border-radius: 999px;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 15px;
+            height: 15px;
+            border-radius: 50%;
+            background: #a855f7;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(168, 85, 247, 0.8);
+        }
+    </style>
+</head>
+<body class="text-slate-100">
+
+    <!-- Lienzo 3D -->
+    <div id="canvas-wrap"></div>
+
+    <!-- Cabecera Superior Izquierda -->
+    <header class="fixed top-4 left-4 z-20 pointer-events-none flex flex-col gap-2 max-w-[calc(100vw-5rem)] sm:max-w-md">
+        <div class="glass-panel rounded-2xl px-4 py-3 pointer-events-auto">
+            <div class="flex items-center gap-2.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-fuchsia-400 shadow-[0_0_12px_#e879f9] animate-pulse"></span>
+                <h1 class="text-sm sm:text-base font-semibold tracking-tight text-white">Discoteca — Planta Arquitectónica 3D</h1>
+                <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-400/30">Av. A.B. Leguía</span>
+            </div>
+            <p class="text-xs text-slate-300 mt-1">
+                Distribución fiel: <span class="text-fuchsia-300">Pista & Escenario</span> · <span class="text-cyan-300">Zona VIP</span> · <span class="text-amber-300">2 Barras & Servicios</span>
+            </p>
+        </div>
+
+        <div id="toast-msg" class="glass-panel rounded-xl px-3.5 py-2 text-xs text-fuchsia-200 border-fuchsia-400/30 opacity-0 -translate-y-2 transition-all duration-300 pointer-events-none">
+            Modelo 3D cargado.
+        </div>
+    </header>
+
+    <!-- Botón Mostrar/Ocultar Controles -->
+    <button id="btn-toggle-ui"
+        class="fixed top-4 right-4 z-30 glass-panel hover:bg-slate-900 active:scale-95 text-slate-100 p-3 rounded-2xl transition flex items-center gap-2 text-xs font-medium cursor-pointer">
+        <svg class="w-4 h-4 text-fuchsia-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75" />
+        </svg>
+        <span class="hidden sm:inline">Zonas & Luces</span>
+    </button>
+
+    <!-- Panel Lateral Derecho -->
+    <aside id="control-panel"
+        class="fixed top-16 right-4 z-20 w-[calc(100vw-2rem)] sm:w-80 max-h-[calc(100vh-5.5rem)] overflow-y-auto glass-panel rounded-2xl p-4 flex flex-col gap-4 transition-all duration-300">
+
+        <!-- 1. Recorrido por Zonas del Plano -->
+        <div class="flex flex-col gap-2">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Recorrido por Zonas (Plano)</span>
+            <div class="grid grid-cols-2 gap-1.5">
+                <button data-cam="general" class="cam-btn bg-purple-600/30 border border-purple-400/50 text-purple-200 rounded-xl py-2 px-2 text-xs font-medium transition cursor-pointer">Planta General</button>
+                <button data-cam="pista" class="cam-btn bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-slate-200 rounded-xl py-2 px-2 text-xs font-medium transition cursor-pointer">Pista & Escenario</button>
+                <button data-cam="vip" class="cam-btn bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-slate-200 rounded-xl py-2 px-2 text-xs font-medium transition cursor-pointer">Zona VIP & Patio</button>
+                <button data-cam="ingreso" class="cam-btn bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-slate-200 rounded-xl py-2 px-2 text-xs font-medium transition cursor-pointer">Plaza & Ingreso</button>
+                <button data-cam="barras" class="cam-btn bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-slate-200 rounded-xl py-2 px-2 text-xs font-medium transition cursor-pointer">Barras & Mesas</button>
+                <button data-cam="backstage" class="cam-btn bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-slate-200 rounded-xl py-2 px-2 text-xs font-medium transition cursor-pointer">Camerinos & Serv.</button>
+            </div>
+        </div>
+
+        <!-- 2. Ambiente / Iluminación -->
+        <div class="flex flex-col gap-2 pt-2 border-t border-slate-800">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Ambiente & Espectáculo</span>
+            <div class="grid grid-cols-2 gap-1.5">
+                <button id="btn-mode-club" class="bg-fuchsia-600/30 border border-fuchsia-400/50 text-fuchsia-200 rounded-xl py-2 px-2 text-xs font-medium transition cursor-pointer">Modo Discoteca</button>
+                <button id="btn-mode-arch" class="bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-slate-200 rounded-xl py-2 px-2 text-xs font-medium transition cursor-pointer">Maqueta Día</button>
+            </div>
+            <div class="flex items-center justify-between mt-1">
+                <span class="text-xs text-slate-300">Altura de Muros (Corte)</span>
+                <span id="wall-height-val" class="text-xs font-mono text-fuchsia-300">3.4 m</span>
+            </div>
+            <input id="wall-height-slider" type="range" min="0.8" max="4.2" step="0.2" value="3.4" class="w-full">
+        </div>
+
+        <!-- 3. Etiquetas y Capas -->
+        <div class="flex flex-col gap-2 pt-2 border-t border-slate-800">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Capas Arquitectónicas</span>
+            <div class="grid grid-cols-2 gap-1.5">
+                <button id="btn-toggle-labels" class="bg-purple-600/25 border border-purple-400/40 text-purple-200 rounded-xl py-2 px-2 text-xs font-medium transition cursor-pointer">Etiquetas: ON</button>
+                <button id="btn-toggle-roof" class="bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-slate-200 rounded-xl py-2 px-2 text-xs font-medium transition cursor-pointer">Techo: OFF</button>
+            </div>
+        </div>
+
+        <!-- 4. Leyenda del Plano -->
+        <div class="flex flex-col gap-1.5 pt-2 border-t border-slate-800 text-[11px]">
+            <span class="font-semibold uppercase tracking-wider text-slate-400 mb-0.5">Zonas Reconstruidas</span>
+            <div class="flex items-center gap-2 text-slate-300"><span class="w-2.5 h-2.5 rounded-sm bg-fuchsia-500"></span> Pista de Baile (9.20m) & Escenario (8.00m)</div>
+            <div class="flex items-center gap-2 text-slate-300"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400"></span> 2 Barras (Oeste y Sureste) + Mesas</div>
+            <div class="flex items-center gap-2 text-slate-300"><span class="w-2.5 h-2.5 rounded-sm bg-cyan-400"></span> Zona VIP Elevada, Guardarropa & Boletería</div>
+            <div class="flex items-center gap-2 text-slate-300"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-400"></span> Plaza Recepción (Av. Leguía) & Parking</div>
+            <div class="flex items-center gap-2 text-slate-300"><span class="w-2.5 h-2.5 rounded-sm bg-slate-400"></span> Camerinos A/B, S.H., Vestuarios y Descarga</div>
+        </div>
+    </aside>
+
+    <!-- Barra Inferior -->
+    <footer class="fixed bottom-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none hidden sm:block">
+        <div class="glass-panel rounded-full px-4 py-1.5 text-[11px] text-slate-300 flex items-center gap-3">
+            <span><strong class="text-white">Clic Izq:</strong> Orbitar</span>
+            <span>·</span>
+            <span><strong class="text-white">Rueda:</strong> Zoom</span>
+            <span>·</span>
+            <span><strong class="text-white">Clic Der:</strong> Desplazar</span>
+        </div>
+    </footer>
+
+    <script>
+        // =========================================================================
+        // VARIABLES GLOBALES
+        // =========================================================================
+        let scene, camera, renderer, controls;
+        let ambientLight, dirLight, hemiLight;
+        let spotLights = [];
+        let danceFloorTiles = [];
+        let wallsGroup, labelsGroup, roofGroup, venueGroup;
+        let showLabels = true;
+        let showRoof = false;
+        let isClubMode = true;
+
+        let targetCamPos = new THREE.Vector3(2, 34, 34);
+        let targetLookAt = new THREE.Vector3(2, 0, 0);
+        let isCameraMoving = false;
+
+        // =========================================================================
+        // MATERIALES Y TEXTURAS PROCEDURALES
+        // =========================================================================
+        const mats = {};
+
+        function createGridFloorTexture(bgHex, lineHex, repeatX, repeatY) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = bgHex;
+            ctx.fillRect(0, 0, 512, 512);
+
+            ctx.strokeStyle = lineHex;
+            ctx.lineWidth = 4;
+            const step = 128;
+            for (let i = 0; i <= 512; i += step) {
+                ctx.beginPath();
+                ctx.moveTo(i, 0);
+                ctx.lineTo(i, 512);
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(0, i);
+                ctx.lineTo(512, i);
+                ctx.stroke();
+            }
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(repeatX, repeatY);
+            return tex;
+        }
+
+        function initMaterials() {
+            const mainTileTex = createGridFloorTexture('#181c2c', '#2a314a', 14, 16);
+            const plazaTileTex = createGridFloorTexture('#383e4e', '#525b70', 10, 18);
+            const serviceTileTex = createGridFloorTexture('#252a38', '#3a4256', 8, 8);
+
+            mats.wall = new THREE.MeshStandardMaterial({
+                color: 0xd8dee9,
+                roughness: 0.65,
+                metalness: 0.08
+            });
+            mats.wallDark = new THREE.MeshStandardMaterial({
+                color: 0x262b3d,
+                roughness: 0.6,
+                metalness: 0.2
+            });
+            mats.floorMain = new THREE.MeshStandardMaterial({
+                map: mainTileTex,
+                roughness: 0.35,
+                metalness: 0.25
+            });
+            mats.floorPlaza = new THREE.MeshStandardMaterial({
+                map: plazaTileTex,
+                roughness: 0.65,
+                metalness: 0.05
+            });
+            mats.floorService = new THREE.MeshStandardMaterial({
+                map: serviceTileTex,
+                roughness: 0.5,
+                metalness: 0.1
+            });
+            mats.asphalt = new THREE.MeshStandardMaterial({
+                color: 0x161922,
+                roughness: 0.85,
+                metalness: 0.05
+            });
+            mats.stage = new THREE.MeshStandardMaterial({
+                color: 0x11131c,
+                roughness: 0.3,
+                metalness: 0.5
+            });
+            mats.barTop = new THREE.MeshStandardMaterial({
+                color: 0xf59e0b,
+                emissive: 0xb45309,
+                emissiveIntensity: 0.35,
+                roughness: 0.25,
+                metalness: 0.4
+            });
+            mats.barBody = new THREE.MeshStandardMaterial({
+                color: 0x1e1b2e,
+                roughness: 0.4,
+                metalness: 0.3
+            });
+            mats.tableTop = new THREE.MeshStandardMaterial({
+                color: 0xe2e8f0,
+                roughness: 0.25,
+                metalness: 0.3
+            });
+            mats.sofa = new THREE.MeshStandardMaterial({
+                color: 0x581c87,
+                roughness: 0.55,
+                metalness: 0.1
+            });
+            mats.sofaVip = new THREE.MeshStandardMaterial({
+                color: 0x0e7490,
+                roughness: 0.45,
+                metalness: 0.15
+            });
+            mats.chair = new THREE.MeshStandardMaterial({
+                color: 0x334155,
+                roughness: 0.5,
+                metalness: 0.4
+            });
+            mats.glass = new THREE.MeshPhysicalMaterial({
+                color: 0x38bdf8,
+                transparent: true,
+                opacity: 0.4,
+                roughness: 0.1,
+                metalness: 0.1
+            });
+            mats.foliage = new THREE.MeshStandardMaterial({
+                color: 0x15803d,
+                roughness: 0.8
+            });
+            mats.sanitary = new THREE.MeshStandardMaterial({
+                color: 0xf8fafc,
+                roughness: 0.2
+            });
+            mats.equipment = new THREE.MeshStandardMaterial({
+                color: 0x475569,
+                roughness: 0.4,
+                metalness: 0.75
+            });
+            mats.neonPurple = new THREE.MeshBasicMaterial({ color: 0xd946ef });
+            mats.neonCyan = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+            mats.neonAmber = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+        }
+
+        // =========================================================================
+        // FUNCIONES DE CONSTRUCCIÓN ARQUITECTÓNICA
+        // =========================================================================
+        // Sistema de coordenadas (en metros, centrado aprox. en el edificio):
+        // X: -18 (Oeste / Muro Izquierdo) a +24 (Este / Plaza Av. A.B. Leguía)
+        // Z: -24 (Norte / Estacionamiento) a +21 (Sur / Área de Descarga y Camerinos)
+
+        function addWall(x1, z1, x2, z2, thickness = 0.22, height = 1.0, mat = mats.wall) {
+            const dx = x2 - x1;
+            const dz = z2 - z1;
+            const len = Math.hypot(dx, dz);
+            if (len < 0.01) return;
+
+            const geo = new THREE.BoxGeometry(len, height, thickness);
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.set((x1 + x2) / 2, height / 2, (z1 + z2) / 2);
+            mesh.rotation.y = -Math.atan2(dz, dx);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            wallsGroup.add(mesh);
+            return mesh;
+        }
+
+        function addBox(w, h, d, mat, x, y, z, parent = venueGroup, rotY = 0) {
+            const geo = new THREE.BoxGeometry(w, h, d);
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.set(x, y, z);
+            mesh.rotation.y = rotY;
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            parent.add(mesh);
+            return mesh;
+        }
+
+        function createLabelSprite(text, bgColor = 'rgba(15, 23, 42, 0.85)', borderColor = '#a855f7') {
+            const canvas = document.createElement('canvas');
+            canvas.width = 512;
+            canvas.height = 110;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = bgColor;
+            ctx.beginPath();
+            ctx.roundRect(16, 14, 480, 82, 24);
+            ctx.fill();
+
+            ctx.strokeStyle = borderColor;
+            ctx.lineWidth = 4;
+            ctx.stroke();
+
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = '700 28px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, 256, 56);
+
+            const tex = new THREE.CanvasTexture(canvas);
+            const spriteMat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+            const sprite = new THREE.Sprite(spriteMat);
+            sprite.scale.set(4.6, 1.0, 1);
+            return sprite;
+        }
+
+        function addZoneLabel(text, x, y, z, borderColor = '#a855f7') {
+            const sp = createLabelSprite(text, 'rgba(11, 15, 28, 0.88)', borderColor);
+            sp.position.set(x, y, z);
+            labelsGroup.add(sp);
+        }
+
+        // Mobiliario: Mesa redonda con 4 sillas (como en el plano)
+        function addRoundTableSet(x, z, yBase = 0) {
+            const g = new THREE.Group();
+            g.position.set(x, yBase, z);
+
+            // Tablero mesa
+            const top = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.05, 20), mats.tableTop);
+            top.position.y = 0.75;
+            top.castShadow = true;
+            g.add(top);
+
+            // Pedestal
+            const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.22, 0.75, 12), mats.equipment);
+            leg.position.y = 0.375;
+            g.add(leg);
+
+            // 4 Sillas alrededor
+            const angles = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+            angles.forEach(ang => {
+                const cx = Math.cos(ang) * 0.68;
+                const cz = Math.sin(ang) * 0.68;
+                const seat = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.06, 0.36), mats.chair);
+                seat.position.set(cx, 0.45, cz);
+                seat.rotation.y = -ang;
+                seat.castShadow = true;
+                g.add(seat);
+
+                const back = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.38, 0.36), mats.chair);
+                back.position.set(cx + Math.cos(ang) * 0.15, 0.65, cz + Math.sin(ang) * 0.15);
+                back.rotation.y = -ang;
+                g.add(back);
+            });
+
+            venueGroup.add(g);
+        }
+
+        // Sofá tipo lounge (como los bloques rectos en Pista y Zona VIP)
+        function addLoungeSofa(x, z, w, d, rotY = 0, isVip = false, yBase = 0) {
+            const g = new THREE.Group();
+            g.position.set(x, yBase, z);
+            g.rotation.y = rotY;
+            const mat = isVip ? mats.sofaVip : mats.sofa;
+
+            addBox(w, 0.42, d, mat, 0, 0.21, 0, g);
+            addBox(w, 0.42, 0.16, mat, 0, 0.62, -d / 2 + 0.08, g);
+            venueGroup.add(g);
+        }
+
+        // Barra con taburetes circulares (igual al plano)
+        function addBarCounter(x, z, len, isVertical = true, stoolsSide = 1, countStools = 5) {
+            const g = new THREE.Group();
+            g.position.set(x, 0, z);
+
+            if (isVertical) {
+                addBox(0.85, 1.08, len, mats.barBody, 0, 0.54, 0, g);
+                addBox(1.0, 0.08, len + 0.1, mats.barTop, 0, 1.12, 0, g);
+                for (let i = 0; i < countStools; i++) {
+                    const sz = -len / 2 + 0.7 + i * ((len - 1.4) / Math.max(1, countStools - 1));
+                    const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.78, 16), mats.barTop);
+                    stool.position.set(stoolsSide * 0.85, 0.39, sz);
+                    stool.castShadow = true;
+                    g.add(stool);
+                }
+            } else {
+                addBox(len, 1.08, 0.85, mats.barBody, 0, 0.54, 0, g);
+                addBox(len + 0.1, 0.08, 1.0, mats.barTop, 0, 1.12, 0, g);
+            }
+
+            venueGroup.add(g);
+        }
+
+        // Vehículo estilizado para el estacionamiento Norte
+        function addParkedCar(x, z, colorHex) {
+            const car = new THREE.Group();
+            car.position.set(x, 0, z);
+            const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.25, metalness: 0.7 });
+            addBox(1.75, 0.55, 4.1, bodyMat, 0, 0.42, 0, car);
+            addBox(1.45, 0.48, 2.1, mats.glass, 0, 0.92, -0.15, car);
+            // Faros
+            addBox(0.35, 0.14, 0.05, mats.neonAmber, -0.55, 0.45, 2.06, car);
+            addBox(0.35, 0.14, 0.05, mats.neonAmber, 0.55, 0.45, 2.06, car);
+            venueGroup.add(car);
+        }
+
+        // Sanitarios / Lavabos / Vestuarios
+        function addRestroomFixtures(xStart, zStart, count, isHorizontal = true) {
+            for (let i = 0; i < count; i++) {
+                const offset = i * 1.15;
+                const wx = isHorizontal ? xStart + offset : xStart;
+                const wz = isHorizontal ? zStart : zStart + offset;
+                addBox(0.45, 0.45, 0.6, mats.sanitary, wx, 0.225, wz);
+            }
+        }
+
+        // =========================================================================
+        // CONSTRUCCIÓN COMPLETA DE LA DISCOTECA SEGÚN EL PLANO
+        // =========================================================================
+        function buildDiscotecaFromBlueprint() {
+            venueGroup = new THREE.Group();
+            wallsGroup = new THREE.Group();
+            labelsGroup = new THREE.Group();
+            roofGroup = new THREE.Group();
+
+            // 1. TERRENO BASE Y AVENIDA A.B. LEGUÍA (Diagonal Este)
+            const ground = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), new THREE.MeshStandardMaterial({ color: 0x0b0e17, roughness: 0.95 }));
+            ground.rotation.x = -Math.PI / 2;
+            ground.position.y = -0.05;
+            ground.receiveShadow = true;
+            venueGroup.add(ground);
+
+            // Avenida A.B. Leguía inclinada a la derecha (~22 grados)
+            const avenueGeo = new THREE.BoxGeometry(10, 0.08, 62);
+            const avenue = new THREE.Mesh(avenueGeo, mats.asphalt);
+            avenue.position.set(22.5, -0.02, 0);
+            avenue.rotation.y = -0.36; // ~20.6° como el plano
+            avenue.receiveShadow = true;
+            venueGroup.add(avenue);
+
+            // Plaza de Recepción y Vereda Peatonal (lado Este en diagonal)
+            const plazaShape = new THREE.Shape();
+            plazaShape.moveTo(10.5, -24.5);
+            plazaShape.lineTo(23.5, -24.5);
+            plazaShape.lineTo(13.0, 21.5);
+            plazaShape.lineTo(6.5, 21.5);
+            plazaShape.lineTo(6.5, 13.5);
+            plazaShape.lineTo(10.5, 13.5);
+            plazaShape.closePath();
+
+            const plazaGeo = new THREE.ExtrudeGeometry(plazaShape, { depth: 0.12, bevelEnabled: false });
+            plazaGeo.rotateX(Math.PI / 2);
+            const plazaMesh = new THREE.Mesh(plazaGeo, mats.floorPlaza);
+            plazaMesh.position.y = 0.12;
+            plazaMesh.receiveShadow = true;
+            venueGroup.add(plazaMesh);
+
+            // Jardineras rectangulares en la vereda Este (4 jardineras del plano)
+            const planterCoords = [
+                [14.2, 6.5],
+                [12.4, 11.5],
+                [10.6, 16.5],
+                [16.2, -14.5]
+            ];
+            planterCoords.forEach(([px, pz]) => {
+                addBox(1.5, 0.45, 2.8, mats.wallDark, px, 0.34, pz, venueGroup, -0.36);
+                addBox(1.2, 0.35, 2.4, mats.foliage, px, 0.62, pz, venueGroup, -0.36);
+            });
+
+            // Bancas arquitectónicas en la Plaza de Recepción (Noreste)
+            addBox(3.4, 0.45, 0.65, mats.wall, 15.8, 0.34, -18.5, venueGroup, -0.36);
+            addBox(3.4, 0.45, 0.65, mats.wall, 14.2, 0.34, -14.2, venueGroup, -0.36);
+            addZoneLabel('PLAZA DE RECEPCIÓN', 15.8, 2.2, -16.5, '#34d399');
+            addZoneLabel('AVENIDA A.B. LEGUÍA', 20.5, 1.5, 2.0, '#94a3b8');
+
+            // 2. ESTACIONAMIENTO NORTE (12 cajones de 2.30m x 5.00m)
+            addBox(28.5, 0.08, 5.2, mats.asphalt, -3.5, 0.02, -21.8);
+            for (let i = 0; i <= 12; i++) {
+                const lx = -17.5 + i * 2.3;
+                addBox(0.08, 0.09, 5.0, mats.tableTop, lx, 0.03, -21.8);
+            }
+            // 7 Autos exactamente como aparecen dibujados en el plano
+            const carSlots = [1, 4, 5, 6, 9, 11];
+            const carColors = [0x3b82f6, 0xe2e8f0, 0xef4444, 0x64748b, 0xf59e0b, 0x10b981];
+            carSlots.forEach((slotIdx, idx) => {
+                const cx = -17.5 + slotIdx * 2.3 + 1.15;
+                addParkedCar(cx, -21.8, carColors[idx % carColors.length]);
+            });
+
+            // 3. LOSAS DE PISO INTERIOR DEL EDIFICIO
+            // Sala principal, pista, barras, halles
+            addBox(28.0, 0.14, 38.2, mats.floorMain, -3.5, 0.07, 0.0);
+            // Bloque Servicio Sur (Área descarga, Camerinos, Cuarto Máquinas)
+            addBox(24.5, 0.14, 6.2, mats.floorService, -5.2, 0.07, 17.8);
+
+            // 4. MUROS PERIMETRALES E INTERIORES (wallsGroup escalable en altura)
+            // Perímetro Oeste (X = -17.5, desde Z = -19.0 hasta Z = 20.8)
+            addWall(-17.5, -19.0, -17.5, 20.8, 0.25);
+            // Perímetro Norte (Z = -19.0, desde X = -17.5 hasta X = 10.5)
+            addWall(-17.5, -19.0, 10.5, -19.0, 0.25);
+            // Perímetro Sur (Z = 20.8, desde X = -17.5 hasta X = 7.2)
+            addWall(-17.5, 20.8, 7.2, 20.8, 0.25);
+
+            // Fachada Este (Lado Avenida Leguía: Zona VIP, Hall Ingreso, Boletería, Hall Barra)
+            addWall(10.5, -19.0, 10.5, -1.2, 0.25); // Tramo superior (VIP + Guardarropa + Ingreso)
+            // Puerta Ingreso Principal (Z = -1.2 a Z = 0.6)
+            addWall(10.5, 0.6, 10.5, 4.2, 0.25);   // Boletería y Control
+            addWall(10.5, 4.2, 6.8, 4.2, 0.22);     // Retranqueo Boletería
+            addWall(6.8, 4.2, 6.8, 14.5, 0.25);     // Muro Este junto a Barra Derecha y Hall
+            addWall(6.8, 14.5, 7.2, 20.8, 0.25);    // Muro Este Camerinos A y B
+
+            // --- BLOQUE NOROESTE: S.H. DAMAS, DEPÓSITO LIMPIEZA, S.H. VARONES, SALIDA EMERGENCIA ---
+            addWall(-17.5, -14.3, -7.8, -14.3, 0.2); // Muro Sur baños
+            addWall(-12.7, -19.0, -12.7, -14.3, 0.18); // División S.H. Damas / Depósito Limpieza
+            addWall(-11.0, -19.0, -11.0, -14.3, 0.18); // División Depósito Limpieza / S.H. Varones
+            addWall(-7.8, -19.0, -7.8, -14.3, 0.2);    // Muro Este S.H. Varones (Salida Emergencia al lado)
+
+            addRestroomFixtures(-16.8, -18.2, 4, true); // Inodoros Damas
+            addRestroomFixtures(-16.8, -15.0, 3, true); // Lavabos Damas
+            addRestroomFixtures(-10.3, -18.2, 3, true); // Inodoros Varones
+            addZoneLabel('S.H. DAMAS', -15.1, 2.2, -16.6, '#94a3b8');
+            addZoneLabel('S.H. VARONES', -9.4, 2.2, -16.6, '#94a3b8');
+            addZoneLabel('SALIDA EMERGENCIA', -5.8, 2.2, -16.5, '#ef4444');
+
+            // --- BLOQUE NORESTE: ZONA VIP ELEVADA + JARDÍN INTERIOR + GUARDARROPA ---
+            // Plataforma Zona VIP (elevada +0.45m con escaleras)
+            addBox(7.2, 0.45, 4.4, mats.floorMain, -0.5, 0.225, -16.6);
+            // Jardín / Jardinera triangular-trapezoidal en Zona VIP
+            addBox(3.4, 0.55, 1.3, mats.foliage, 0.5, 0.35, -18.1);
+            // Mesas y sillas en Zona VIP
+            addRoundTableSet(-2.6, -17.3, 0.45);
+            addRoundTableSet(-1.4, -16.1, 0.45);
+            addRoundTableSet(0.2, -17.0, 0.45);
+            addRoundTableSet(1.5, -15.8, 0.45);
+            // Escaleras de acceso a Zona VIP
+            for (let s = 0; s < 3; s++) {
+                addBox(1.8, 0.15 * (s + 1), 0.35, mats.tableTop, -3.8 + s * 0.35, 0.075 * (s + 1), -15.2);
+            }
+
+            // Guardarropa, S.H. VIP, Hall Zona VIP y Teléfonos
+            addWall(3.2, -19.0, 3.2, -14.3, 0.2);
+            addWall(6.8, -19.0, 6.8, -14.3, 0.18);
+            addWall(3.2, -15.5, 6.8, -15.5, 0.18);
+            addZoneLabel('ZONA VIP', -0.8, 2.5, -16.6, '#22d3ee');
+            addZoneLabel('HALL VIP & GUARDARROPA', 7.2, 2.2, -15.5, '#22d3ee');
+
+            // --- HALL DE INGRESO, BOLETERÍA, CONTROL Y GUARDARROPA PRINCIPAL ---
+            addWall(6.8, -9.5, 10.5, -9.5, 0.18);  // Control Norte
+            addWall(6.8, -9.5, 6.8, -2.5, 0.18);   // Guardarropa largo junto al ingreso
+            addWall(6.8, 1.8, 10.5, 1.8, 0.18);    // Muro Boletería
+            addWall(8.6, 1.8, 8.6, 4.2, 0.18);     // División Boletería / Control
+            addZoneLabel('INGRESO PRINCIPAL', 11.8, 2.4, -0.3, '#f59e0b');
+            addZoneLabel('HALL DE INGRESO', 8.5, 2.1, -0.5, '#38bdf8');
+            addZoneLabel('BOLETERÍA', 7.7, 2.0, 3.0, '#fbbf24');
+
+            // --- FLANCO OESTE: DEPÓSITO DE LICORES, BARRA OESTE, HALL DE SERVICIO, VESTUARIOS, DEPÓSITO GENERAL ---
+            // Depósito de Licores y Barra Izquierda
+            addWall(-14.2, -14.3, -14.2, -6.5, 0.18);
+            addWall(-17.5, -6.5, -12.5, -6.5, 0.18);
+            addWall(-12.5, -14.3, -12.5, -6.5, 0.18);
+            addBarCounter(-11.4, -10.4, 7.2, true, 1, 6); // Barra Oeste con 6 taburetes
+            addZoneLabel('BARRA OESTE', -11.4, 2.3, -10.4, '#f59e0b');
+            addZoneLabel('DEPÓSITO LICORES', -15.8, 2.0, -10.5, '#94a3b8');
+
+            // Hall de Servicio y Escalera a Segundo Nivel (Administración)
+            addWall(-17.5, -2.8, -12.5, -2.8, 0.18);
+            for (let st = 0; st < 8; st++) {
+                addBox(1.2, 0.22 * (st + 1), 0.32, mats.wall, -16.7, 0.11 * (st + 1), -3.2 - st * 0.32);
+            }
+            addZoneLabel('HALL DE SERVICIO', -14.8, 2.0, -4.6, '#94a3b8');
+
+            // Vestuarios Varones y Vestuarios Damas
+            addWall(-13.6, -2.8, -13.6, 8.8, 0.2);
+            addWall(-17.5, 1.1, -13.6, 1.1, 0.18); // División Varones / Damas
+            addWall(-17.5, 5.0, -13.6, 5.0, 0.18); // Muro Sur Vestuarios Damas
+            addRestroomFixtures(-16.8, -2.0, 3, false);
+            addRestroomFixtures(-16.8, 1.8, 3, false);
+            addZoneLabel('VESTUARIOS', -15.5, 2.0, 1.1, '#94a3b8');
+
+            // Depósito General y Cuarto de Sonido y Luces
+            addWall(-17.5, 8.8, -12.5, 8.8, 0.2);
+            addWall(-12.5, 8.8, -12.5, 14.5, 0.2);
+            addWall(-17.5, 14.5, -8.2, 14.5, 0.22); // Muro divisorio con Área de Descarga
+            addWall(-8.2, 9.8, -8.2, 14.5, 0.2);    // Cuarto de Sonido y Luces
+            addWall(-12.5, 9.8, -8.2, 9.8, 0.2);
+            addZoneLabel('DEPÓSITO GENERAL', -15.0, 2.0, 11.6, '#94a3b8');
+            addZoneLabel('SONIDO Y LUCES', -10.3, 2.1, 12.1, '#c084fc');
+
+            // --- BARRA SURESTE Y ESCALERA CARACOL EN HALL ---
+            addBarCounter(5.5, 8.6, 6.2, true, -1, 5); // Barra Sureste con 5 taburetes
+            addZoneLabel('BARRA ESTE', 5.5, 2.3, 8.6, '#f59e0b');
+
+            // Escalera de caracol junto al Hall / Escenario
+            const spiralGroup = new THREE.Group();
+            spiralGroup.position.set(4.8, 0, 12.6);
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.2, 12), mats.equipment);
+            pole.position.y = 1.6;
+            spiralGroup.add(pole);
+            for (let sp = 0; sp < 14; sp++) {
+                const ang = sp * 0.42;
+                const step = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, 0.35), mats.tableTop);
+                step.position.set(Math.cos(ang) * 0.55, 0.2 + sp * 0.21, Math.sin(ang) * 0.55);
+                step.rotation.y = -ang;
+                spiralGroup.add(step);
+            }
+            venueGroup.add(spiralGroup);
+
+            // --- PISTA DE BAILE CENTRAL (9.20m) Y MATRIZ DE MESAS/SOFÁS ---
+            // Pista de Baile iluminada con baldosas LED (X: -5.8 a +1.8, Z: -1.5 a +7.7)
+            const rows = 8;
+            const cols = 6;
+            const tileW = 1.25;
+            const tileD = 1.15;
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    const tMat = new THREE.MeshStandardMaterial({
+                        color: 0x1e1b4b,
+                        emissive: (r + c) % 2 === 0 ? 0xa855f7 : 0x06b6d4,
+                        emissiveIntensity: 0.45,
+                        roughness: 0.2,
+                        metalness: 0.6
+                    });
+                    const tile = new THREE.Mesh(new THREE.BoxGeometry(tileW - 0.06, 0.06, tileD - 0.06), tMat);
+                    tile.position.set(-5.2 + c * tileW, 0.15, -1.0 + r * tileD);
+                    tile.receiveShadow = true;
+                    venueGroup.add(tile);
+                    danceFloorTiles.push(tile);
+                }
+            }
+            addZoneLabel('PISTA DE BAILE (9.20m)', -2.1, 2.6, 3.2, '#e879f9');
+
+            // Mesas y Sofás alrededor de la Pista (exactamente como las 3 filas superiores + columnas laterales)
+            // Columna izquierda de mesas (X = -8.2)
+            for (let z = -11.5; z <= 5.5; z += 2.2) {
+                addRoundTableSet(-8.2, z);
+            }
+            // Columna derecha de mesas (X = 3.2)
+            for (let z = -11.5; z <= 3.5; z += 2.2) {
+                addRoundTableSet(3.2, z);
+            }
+            // Filas horizontales superiores sobre la pista (Z = -12.2, -9.2, -6.2)
+            [-12.2, -9.2, -6.2].forEach((rz, rowIdx) => {
+                // Sofás extremos de cada fila
+                addLoungeSofa(-6.2, rz, 1.6, 0.85, 0, false);
+                addLoungeSofa(1.4, rz, 1.6, 0.85, 0, false);
+                // 4 mesas redondas centrales por fila
+                [-4.2, -2.8, -1.4, 0.0].forEach(tx => {
+                    addRoundTableSet(tx, rz);
+                });
+            });
+
+            // --- ESCENARIO (8.00m) Y CABINA DJ ---
+            addBox(8.6, 0.65, 3.4, mats.stage, -2.1, 0.325, 10.6);
+            // Borde luminoso del escenario
+            addBox(8.65, 0.08, 0.08, mats.neonPurple, -2.1, 0.65, 8.9);
+            // Escaleras laterales del escenario (izq y der como en el plano)
+            for (let es = 0; es < 3; es++) {
+                addBox(1.4, 0.2 * (es + 1), 0.35, mats.wall, -7.2, 0.1 * (es + 1), 9.6 + es * 0.35);
+                addBox(1.4, 0.2 * (es + 1), 0.35, mats.wall, 3.0, 0.1 * (es + 1), 9.6 + es * 0.35);
+            }
+            // Cabina de DJ y Parlantes en el escenario
+            addBox(2.4, 1.05, 0.85, mats.barBody, -2.1, 1.15, 10.4);
+            addBox(2.5, 0.08, 0.9, mats.neonCyan, -2.1, 1.7, 10.4);
+            addBox(0.8, 1.6, 0.7, mats.equipment, -5.6, 1.45, 11.2);
+            addBox(0.8, 1.6, 0.7, mats.equipment, 1.4, 1.45, 11.2);
+            addZoneLabel('ESCENARIO (8.00m)', -2.1, 2.7, 10.6, '#d946ef');
+
+            // --- PASADIZO SUR, CAMERINOS A Y B, PREVIO, INFORMACIÓN, ÁREA DE DESCARGA Y CUARTO DE MÁQUINAS ---
+            addWall(-8.2, 14.5, 6.8, 14.5, 0.2); // Muro Norte del Pasadizo Sur
+            addZoneLabel('PASADIZO', -1.0, 1.9, 13.6, '#94a3b8');
+
+            // Cuarto de Máquinas y Control de Servicio (Esquina Suroeste)
+            addWall(-13.6, 14.5, -13.6, 20.8, 0.2);
+            addWall(-17.5, 18.8, -13.6, 18.8, 0.18);
+            addBox(1.6, 1.4, 2.2, mats.equipment, -16.2, 0.7, 16.5); // Maquinaria HVAC/Generador
+            addZoneLabel('CUARTO MÁQUINAS', -15.5, 2.0, 16.6, '#94a3b8');
+            addZoneLabel('CONTROL SERVICIO', -15.5, 1.9, 19.8, '#94a3b8');
+
+            // Área de Descarga (Portón Sur)
+            addWall(-7.8, 14.5, -7.8, 20.8, 0.2);
+            addZoneLabel('ÁREA DE DESCARGA', -10.7, 2.1, 17.8, '#fbbf24');
+
+            // Información, Previo, Camerino A y Camerino B
+            addWall(-4.0, 14.5, -4.0, 20.8, 0.18); // División Información / Previo
+            addWall(-0.2, 14.5, -0.2, 20.8, 0.18); // División Previo / Camerinos
+            addWall(-0.2, 17.6, 5.2, 17.6, 0.18);  // División Camerino A / Camerino B
+            addWall(5.2, 14.5, 5.2, 20.8, 0.18);   // Baños Camerinos
+
+            // Mobiliario Camerinos A y B
+            addBox(1.8, 0.75, 0.65, mats.tableTop, 2.2, 0.375, 15.3);
+            addBox(1.8, 0.75, 0.65, mats.tableTop, 2.2, 0.375, 18.4);
+            addRestroomFixtures(6.0, 15.2, 2, false);
+            addRestroomFixtures(6.0, 18.4, 2, false);
+
+            addZoneLabel('INFORMACIÓN', -5.9, 2.0, 17.8, '#38bdf8');
+            addZoneLabel('PREVIO', -2.1, 2.0, 17.8, '#38bdf8');
+            addZoneLabel('CAMERINO A', 2.5, 2.1, 16.0, '#c084fc');
+            addZoneLabel('CAMERINO B', 2.5, 2.1, 19.2, '#c084fc');
+
+            // 5. CUBIERTA / TECHO TRANSPARENTE OPCIONAL
+            const roofMesh = new THREE.Mesh(new THREE.BoxGeometry(28.4, 0.25, 40.2), mats.glass);
+            roofMesh.position.set(-3.5, 3.6, 0.9);
+            roofGroup.add(roofMesh);
+            roofGroup.visible = false;
+
+            // Aplicar altura inicial de muros (3.4m)
+            wallsGroup.scale.y = 3.4;
+
+            scene.add(venueGroup);
+            scene.add(wallsGroup);
+            scene.add(labelsGroup);
+            scene.add(roofGroup);
+        }
+
+        // =========================================================================
+        // CÁMARAS, AMBIENTE E INTERACCIÓN
+        // =========================================================================
+        function showToast(text) {
+            const el = document.getElementById('toast-msg');
+            if (!el) return;
+            el.textContent = text;
+            el.classList.remove('opacity-0', '-translate-y-2');
+            clearTimeout(window._tTimer);
+            window._tTimer = setTimeout(() => {
+                el.classList.add('opacity-0', '-translate-y-2');
+            }, 2800);
+        }
+
+        function setCameraPreset(key, btnEl) {
+            const presets = {
+                general:   { pos: [2, 34, 34],    target: [-2, 0, 0] },
+                pista:     { pos: [-2.1, 9.5, -5], target: [-2.1, 0.5, 8.5] },
+                vip:       { pos: [4.5, 8.5, -8.5], target: [-0.5, 0.5, -16.5] },
+                ingreso:   { pos: [24, 14, 4],     target: [9.5, 1.0, -2.0] },
+                barras:    { pos: [-4, 13, 18],    target: [-3.0, 0.5, 2.0] },
+                backstage: { pos: [-4, 14, 30],    target: [-4.0, 0.5, 17.5] }
+            };
+            const p = presets[key] || presets.general;
+            targetCamPos.set(p.pos[0], p.pos[1], p.pos[2]);
+            targetLookAt.set(p.target[0], p.target[1], p.target[2]);
+            isCameraMoving = true;
+
+            document.querySelectorAll('.cam-btn').forEach(b => {
+                b.className = 'cam-btn bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-slate-200 rounded-xl py-2 px-2 text-xs font-medium transition cursor-pointer';
+            });
+            const active = btnEl || document.querySelector(`.cam-btn[data-cam="${key}"]`);
+            if (active) {
+                active.className = 'cam-btn bg-purple-600/30 border border-purple-400/50 text-purple-200 rounded-xl py-2 px-2 text-xs font-medium transition cursor-pointer';
+            }
+        }
+
+        function setLightingStyle(clubMode) {
+            isClubMode = clubMode;
+            if (clubMode) {
+                scene.background = new THREE.Color(0x070913);
+                scene.fog.color.setHex(0x070913);
+                ambientLight.intensity = 0.45;
+                dirLight.intensity = 0.65;
+                dirLight.color.setHex(0xc4b5fd);
+                spotLights.forEach(s => s.intensity = 2.4);
+                showToast('Modo Discoteca Nocturno activado.');
+            } else {
+                scene.background = new THREE.Color(0xdbeafe);
+                scene.fog.color.setHex(0xdbeafe);
+                ambientLight.intensity = 0.85;
+                dirLight.intensity = 1.45;
+                dirLight.color.setHex(0xffffff);
+                spotLights.forEach(s => s.intensity = 0.3);
+                showToast('Modo Maqueta Arquitectónica de Día activado.');
+            }
+        }
+
+        function initScene() {
+            const container = document.getElementById('canvas-wrap');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x070913);
+            scene.fog = new THREE.FogExp2(0x070913, 0.0075);
+
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 300);
+            camera.position.set(2, 34, 34);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.maxPolarAngle = Math.PI / 2 - 0.03;
+            controls.minDistance = 4;
+            controls.maxDistance = 95;
+            controls.target.set(-2, 0, 0);
+            controls.addEventListener('start', () => { isCameraMoving = false; });
+
+            // Luces principales
+            ambientLight = new THREE.AmbientLight(0xffffff, 0.45);
+            scene.add(ambientLight);
+
+            dirLight = new THREE.DirectionalLight(0xc4b5fd, 0.65);
+            dirLight.position.set(22, 36, 18);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 2048;
+            dirLight.shadow.mapSize.height = 2048;
+            dirLight.shadow.camera.near = 2;
+            dirLight.shadow.camera.far = 110;
+            const d = 30;
+            dirLight.shadow.camera.left = -d;
+            dirLight.shadow.camera.right = d;
+            dirLight.shadow.camera.top = d;
+            dirLight.shadow.camera.bottom = -d;
+            scene.add(dirLight);
+
+            // Focos de espectáculo sobre Pista, Escenario y Barras
+            const spotConfigs = [
+                { color: 0xe879f9, pos: [-2.1, 6.5, 3.0] },
+                { color: 0x22d3ee, pos: [-2.1, 6.5, 9.5] },
+                { color: 0xf59e0b, pos: [-11.4, 5.5, -10.4] },
+                { color: 0xf59e0b, pos: [5.5, 5.5, 8.6] },
+                { color: 0x38bdf8, pos: [-0.5, 5.5, -16.5] }
+            ];
+            spotConfigs.forEach(cfg => {
+                const pl = new THREE.PointLight(cfg.color, 2.4, 18);
+                pl.position.set(cfg.pos[0], cfg.pos[1], cfg.pos[2]);
+                scene.add(pl);
+                spotLights.push(pl);
+            });
+
+            initMaterials();
+            buildDiscotecaFromBlueprint();
+
+            // Eventos UI
+            document.querySelectorAll('.cam-btn').forEach(btn => {
+                btn.addEventListener('click', () => setCameraPreset(btn.dataset.cam, btn));
+            });
+
+            document.getElementById('btn-mode-club').addEventListener('click', () => {
+                setLightingStyle(true);
+                document.getElementById('btn-mode-club').className = 'bg-fuchsia-600/30 border border-fuchsia-400/50 text-fuchsia-200 rounded-xl py-2 px-2 text-xs font-medium transition cursor-pointer';
+                document.getElementById('btn-mode-arch').className = 'bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-slate-200 rounded-xl py-2 px-2 text-xs font-medium transition cursor-pointer';
+            });
+
+            document.getElementById('btn-mode-arch').addEventListener('click', () => {
+                setLightingStyle(false);
+                document.getElementById('btn-mode-arch').className = 'bg-sky-600/30 border border-sky-400/50 text-sky-200 rounded-xl py-2 px-2 text-xs font-medium transition cursor-pointer';
+                document.getElementById('btn-mode-club').className = 'bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-slate-200 rounded-xl py-2 px-2 text-xs font-medium transition cursor-pointer';
+            });
+
+            document.getElementById('wall-height-slider').addEventListener('input', (e) => {
+                const h = parseFloat(e.target.value);
+                wallsGroup.scale.y = h;
+                document.getElementById('wall-height-val').textContent = `${h.toFixed(1)} m`;
+            });
+
+            document.getElementById('btn-toggle-labels').addEventListener('click', (e) => {
+                showLabels = !showLabels;
+                labelsGroup.visible = showLabels;
+                e.currentTarget.textContent = `Etiquetas: ${showLabels ? 'ON' : 'OFF'}`;
+            });
+
+            document.getElementById('btn-toggle-roof').addEventListener('click', (e) => {
+                showRoof = !showRoof;
+                roofGroup.visible = showRoof;
+                e.currentTarget.textContent = `Techo: ${showRoof ? 'ON' : 'OFF'}`;
+            });
+
+            document.getElementById('btn-toggle-ui').addEventListener('click', () => {
+                document.getElementById('control-panel').classList.toggle('hidden');
+            });
+
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            showToast('Discoteca 3D reconstruida según el plano.');
+        }
+
+        function animate(time) {
+            requestAnimationFrame(animate);
+            const t = (time || 0) * 0.0025;
+
+            // Animación sutil de baldosas LED de la Pista de Baile en modo discoteca
+            if (isClubMode && danceFloorTiles.length > 0) {
+                for (let i = 0; i < danceFloorTiles.length; i++) {
+                    const pulse = 0.35 + 0.35 * Math.sin(t * 2.2 + i * 0.45);
+                    danceFloorTiles[i].material.emissiveIntensity = pulse;
+                }
+            }
+
+            if (isCameraMoving) {
+                camera.position.lerp(targetCamPos, 0.06);
+                controls.target.lerp(targetLookAt, 0.06);
+                if (camera.position.distanceTo(targetCamPos) < 0.08) {
+                    isCameraMoving = false;
+                }
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            initScene();
+            animate(0);
+        };
+    </script>
+</body>
+</html>
